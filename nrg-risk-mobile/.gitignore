@@ -45,3 +45,19 @@ example
 Add-Content -Path .gitignore -Encoding ascii -Value "", "# NRG Risk: secrets and local databases - never commit", ".env", ".env.*", "!.env.example", "*.db", "*.sqlite", "*.sqlite3", ".venv/", "venv/", "__pycache__/", "*.pyc"
 
 Add-Content -Path .gitignore -Encoding ascii -Value "", "# NRG Risk: secrets and local databases - never commit", ".env", ".env.*", "!.env.example", "*.db", "*.sqlite", "*.sqlite3", ".venv/", "venv/", "__pycache__/", "*.pyc"
+
+
+# Local secrets
+.env
+.env.*
+!.env.example
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Python environment and cache
+.venv/
+**/__pycache__/
+*.py[cod]

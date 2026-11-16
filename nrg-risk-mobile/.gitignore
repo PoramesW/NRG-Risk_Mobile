@@ -1,3 +1,4 @@
+
 # Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
 
 # dependencies
@@ -36,29 +37,20 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
-example
-
 # generated native folders
 /ios
 /android
 
-Add-Content -Path .gitignore -Encoding ascii -Value "", "# NRG Risk: secrets and local databases - never commit", ".env", ".env.*", "!.env.example", "*.db", "*.sqlite", "*.sqlite3", ".venv/", "venv/", "__pycache__/", "*.pyc"
-
-Add-Content -Path .gitignore -Encoding ascii -Value "", "# NRG Risk: secrets and local databases - never commit", ".env", ".env.*", "!.env.example", "*.db", "*.sqlite", "*.sqlite3", ".venv/", "venv/", "__pycache__/", "*.pyc"
-
-
-# Local secrets
+# NRG Risk: secrets and local databases - never commit
 .env
 .env.*
 !.env.example
-
-# Local databases
 *.db
 *.sqlite
 *.sqlite3
 
 # Python environment and cache
 .venv/
-**/__pycache__/
+venv/
+__pycache__/
 *.py[cod]
-

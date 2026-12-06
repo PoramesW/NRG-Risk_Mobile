@@ -101,8 +101,9 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
-    console.error('[NRG API RESPONSE]', response.status, data);
-
+    // console.error('[NRG API RESPONSE]', response.status, data);
+    console.error('[NRG API RESPONSE]', requestUrl, response.status, data);
+    
     throw new ApiError(
       readDetail(data?.detail),
       response.status

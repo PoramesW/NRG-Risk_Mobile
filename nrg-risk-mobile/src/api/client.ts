@@ -1,3 +1,4 @@
+
 import { API_BASE_URL, REQUEST_TIMEOUT_MS } from './config';
 
 export class ApiError extends Error {
@@ -24,36 +25,54 @@ const FIELD_MESSAGES: Record<string, string> = {
 
 const THAI_PATTERN = /[\u0E00-\u0E7F]/;
 
-// แปลง detail ที่ FastAPI ส่งมา (string หรือ array ตอน 422) ให้เป็นข้อความอ่านง่าย
 function readDetail(detail: unknown): string {
-  if (typeof detail === 'string') {
-    return detail;
-  }
+  if (typeof detail === 'string') return detail;
+
   if (Array.isArray(detail)) {
     const messages = detail.map((item: any) => {
       const msg =
-        typeof item?.msg === 'string' ? item.msg.replace(/^Value error, /, '') : '';
-      if (THAI_PATTERN.test(msg)) {
-        return msg;
-      }
-      const field = Array.isArray(item?.loc) ? item.loc[item.loc.length - 1] : undefined;
+        typeof item?.msg === 'string'
+          ? item.msg.replace(/^Value error, /, '')
+          : '';
+
+      if (THAI_PATTERN.test(msg)) return msg;
+
+      const field = Array.isArray(item?.loc)
+        ? item.loc[item.loc.length - 1]
+        : undefined;
+
       return FIELD_MESSAGES[field as string] ?? 'ข้อมูลไม่ถูกต้อง';
     });
+
     return Array.from(new Set(messages)).join('\n');
   }
+
   return 'เกิดข้อผิดพลาดจากเซิร์ฟเวอร์';
 }
 
 export async function apiRequest<T>(
   path: string,
-  { method = 'GET', body, token }: RequestOptions = {},
+  {
+    method = 'GET',
+    body,
+    token,
+  }: RequestOptions = {}
 ): Promise<T> {
+  const requestUrl = `${API_BASE_URL}${path}`;
+
+  // แสดง URL ที่แอปกำลังเรียก โดยไม่แสดง Token หรือข้อมูลผู้ใช้
+  console.log('[NRG API]', requestUrl);
+
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = setTimeout(
+    () => controller.abort(),
+    REQUEST_TIMEOUT_MS
+  );
 
   let response: Response;
+
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    response = await fetch(requestUrl, {
       method,
       headers: {
         'Content-Type': 'application/json',
@@ -62,13 +81,19 @@ export async function apiRequest<T>(
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
-  } catch {
-    throw new ApiError('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบว่า Backend เปิดอยู่', 0);
+  } catch (error) {
+    console.error('[NRG API ERROR]', error);
+
+    throw new ApiError(
+      'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบว่า Backend เปิดอยู่',
+      0
+    );
   } finally {
     clearTimeout(timer);
   }
 
   let data: any = null;
+
   try {
     data = await response.json();
   } catch {
@@ -76,7 +101,13 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) {
-    throw new ApiError(readDetail(data?.detail), response.status);
+    console.error('[NRG API RESPONSE]', response.status, data);
+
+    throw new ApiError(
+      readDetail(data?.detail),
+      response.status
+    );
   }
+
   return data as T;
 }

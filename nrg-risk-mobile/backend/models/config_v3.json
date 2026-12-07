@@ -1,0 +1,22 @@
+{
+    "model_name": "GRU Residual V3",
+    "window_size": 12,
+    "forecast_horizon": 12,
+    "fuel_types": [
+        "COAL & LIGNITE",
+        "DIESEL",
+        "FUEL OIL",
+        "HYDRO ELECTRICITY",
+        "IMPORTED",
+        "NATURAL GAS",
+        "RENEWABLE ENERGY"
+    ],
+    "gru_units": 64,
+    "dropout": 0.2,
+    "dense_units": 84,
+    "optimizer": "adam",
+    "loss": "mse",
+    "best_validation_loss": 0.04930417239665985,
+    "epochs_trained": 60,
+    "forecast_strategy": "Seasonal Naive + GRU Residual"
+}

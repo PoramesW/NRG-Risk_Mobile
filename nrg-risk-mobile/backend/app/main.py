@@ -5,7 +5,7 @@ from fastapi import FastAPI
 
 from app import models  # noqa: F401  (ให้ SQLAlchemy รู้จักตารางก่อนสร้าง)
 from app.database import Base, SessionLocal, engine
-from app.routers import auth, energy
+from app.routers import auth, energy, forecast
 from app.seed import seed_if_empty
 
 logger = logging.getLogger("uvicorn.error")
@@ -29,6 +29,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="NRG Risk API", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(energy.router)
+app.include_router(forecast.router)
 
 
 @app.get("/health")

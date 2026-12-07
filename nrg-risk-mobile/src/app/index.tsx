@@ -1,3 +1,5 @@
+
+import { useCallback } from 'react';
 import { ScrollView, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -11,17 +13,24 @@ import { Colors } from '@/constants/theme';
 import { useAsyncData } from '@/hooks/use-async-data';
 
 export default function DashboardScreen() {
-  const { user, signOut } = useAuth();
+  const { user, token, signOut } = useAuth();
   const scheme = useColorScheme();
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
 
-  const { data, loading, error, reload } = useAsyncData(getDashboardSummary);
+  const loadDashboard = useCallback(
+    () => getDashboardSummary(token),
+    [token]
+  );
+
+  const { data, loading, error, reload } = useAsyncData(loadDashboard);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView contentContainerStyle={{ padding: 20, gap: 20 }}>
         <View>
-          <Text style={{ fontSize: 28, fontWeight: '700', color: colors.text }}>NRG Risk</Text>
+          <Text style={{ fontSize: 28, fontWeight: '700', color: colors.text }}>
+            NRG Risk
+          </Text>
           <Text style={{ marginTop: 4, color: colors.text }}>
             สวัสดี {user?.name} · ภาพรวมความเสี่ยงด้านพลังงาน
           </Text>
@@ -32,7 +41,10 @@ export default function DashboardScreen() {
         {data ? <DashboardSummaryView data={data} /> : null}
 
         <View style={{ gap: 12 }}>
-          <Text style={{ fontSize: 18, fontWeight: '700', color: colors.text }}>โมดูล</Text>
+          <Text style={{ fontSize: 18, fontWeight: '700', color: colors.text }}>
+            โมดูล
+          </Text>
+
           <ModuleCard
             title="Historical Data"
             description="ข้อมูลพลังงานย้อนหลัง"

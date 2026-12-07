@@ -1,3 +1,4 @@
+
 export type RiskLevel = 'low' | 'medium' | 'high';
 
 export type EnergyShare = {
@@ -13,19 +14,33 @@ export type ForecastHorizon = {
 };
 
 export type DashboardSummary = {
-  asOf: string; // วันที่ของข้อมูล รูปแบบ YYYY-MM-DD
+  asOf: string;
   isSample: boolean;
+
+  // null หมายถึง Backend ยังไม่มีข้อมูลส่วนนี้
   risk: {
     score: number;
     level: RiskLevel;
-  };
+  } | null;
+
   energyMix: EnergyShare[];
-  forecast: {
-    generatedAt: string | null; // วันที่สร้างผลพยากรณ์ ถ้ายังไม่มีเป็น null
-    horizons: ForecastHorizon[];
+
+  indicators: {
+    totalGwh: number;
+    importSharePct: number;
+    renewableSharePct: number;
+    naturalGasSharePct: number;
+    hhi: number;
+    yoyTotalChangePct: number | null;
   };
+
+  forecast: {
+    generatedAt: string | null;
+    horizons: ForecastHorizon[];
+  } | null;
+
   anomalies: {
     count: number;
     latest: string | null;
-  };
+  } | null;
 };

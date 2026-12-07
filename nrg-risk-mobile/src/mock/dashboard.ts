@@ -11,6 +11,14 @@ export const MOCK_DASHBOARD: DashboardSummary = {
     { source: 'ถ่านหิน', percent: 12 },
     { source: 'พลังงานหมุนเวียน', percent: 13 },
   ],
+    indicators: {
+    totalGwh: 0,
+    importSharePct: 0,
+    renewableSharePct: 0,
+    naturalGasSharePct: 0,
+    hhi: 0,
+    yoyTotalChangePct: null,
+  },
   forecast: {
     generatedAt: '2026-10-01',
     horizons: [

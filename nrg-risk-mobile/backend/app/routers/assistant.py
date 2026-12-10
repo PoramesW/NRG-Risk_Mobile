@@ -111,7 +111,7 @@ def chat(
         raise HTTPException(
             status_code=502,
             detail="AI Assistant could not process the request",
-    )
+        )
 
 
 @router.get(

@@ -41,15 +41,7 @@ export default function DashboardScreen() {
         {data ? <DashboardSummaryView data={data} /> : null}
 
         <View style={{ gap: 12 }}>
-          <Text style={{ fontSize: 18, fontWeight: '700', color: colors.text }}>
-            โมดูล
-          </Text>
 
-          <ModuleCard
-            title="Historical Data"
-            description="ข้อมูลพลังงานย้อนหลัง"
-            href="/historical"
-          />
           <ModuleCard
             title="Forecast"
             description="ผลพยากรณ์ 1, 3, 6, 12 เดือน"

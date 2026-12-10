@@ -15,6 +15,7 @@ type RequestOptions = {
   method?: 'GET' | 'POST';
   body?: unknown;
   token?: string | null;
+  timeoutMs?: number;
 };
 
 const FIELD_MESSAGES: Record<string, string> = {
@@ -56,7 +57,8 @@ export async function apiRequest<T>(
     method = 'GET',
     body,
     token,
-  }: RequestOptions = {}
+    timeoutMs = REQUEST_TIMEOUT_MS,
+  }: RequestOptions = {},
 ): Promise<T> {
   const requestUrl = `${API_BASE_URL}${path}`;
 
@@ -64,10 +66,7 @@ export async function apiRequest<T>(
   console.log('[NRG API]', requestUrl);
 
   const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    REQUEST_TIMEOUT_MS
-  );
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let response: Response;
 

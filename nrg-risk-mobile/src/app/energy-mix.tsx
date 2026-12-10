@@ -63,7 +63,10 @@ const MONTHS = [
 export default function EnergyMixScreen() {
   const { token } = useAuth();
   const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
+  const colors = {
+  ...Colors[scheme === 'dark' ? 'dark' : 'light'],
+  border: scheme === 'dark' ? '#334155' : '#E5EAF2',
+};
 
   const [data, setData] = useState<EnergyMixResponse | null>(null);
   const [years, setYears] = useState<number[]>([]);

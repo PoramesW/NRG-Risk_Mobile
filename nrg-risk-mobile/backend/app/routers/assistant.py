@@ -106,11 +106,11 @@ def chat(
     except Exception as e:
         db.rollback()
 
-    logger.exception("AI Assistant error: %s", str(e))
+        logger.exception("AI Assistant error: %s", str(e))
 
-    raise HTTPException(
-        status_code=502,
-        detail="AI Assistant could not process the request",
+        raise HTTPException(
+            status_code=502,
+            detail="AI Assistant could not process the request",
     )
 
 

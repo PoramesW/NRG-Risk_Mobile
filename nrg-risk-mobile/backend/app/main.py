@@ -7,6 +7,7 @@ from app import models  # noqa: F401
 from app.database import Base, SessionLocal, engine
 from app.routers import auth, energy, forecast, risk
 from app.seed import seed_if_empty
+from app.routers import auth, energy, forecast, risk, assistant
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -30,7 +31,7 @@ app.include_router(auth.router)
 app.include_router(energy.router)
 app.include_router(forecast.router)
 app.include_router(risk.router)
-
+app.include_router(assistant.router)
 
 @app.get("/health")
 def health():

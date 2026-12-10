@@ -37,3 +37,34 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserResponse
+    
+from datetime import datetime
+
+
+class AssistantChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=10000)
+    conversation_id: int | None = None
+
+
+class ChatMessageResponse(BaseModel):
+    id: int
+    role: str
+    content: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ChatConversationResponse(BaseModel):
+    id: int
+    title: str
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AssistantChatResponse(BaseModel):
+    conversation_id: int
+    message: str
+    title: str

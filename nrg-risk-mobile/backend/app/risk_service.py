@@ -1,15 +1,11 @@
 from collections import defaultdict
 from datetime import date
-from collections import defaultdict
-from datetime import date
-from sqlalchemy import func, select
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import EnergyGeneration
 from app.forecast_service import ForecastError, generate_forecast
-
 
 # เกณฑ์ความเสี่ยงที่กำหนดสำหรับโครงการ
 THRESHOLDS = {

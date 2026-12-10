@@ -74,3 +74,4 @@ numpy
 scikit-learn
 tensorflow
 joblib
+anthropic

@@ -1,0 +1,1182 @@
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useColorScheme,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { apiRequest } from '@/api/client';
+import { useAuth } from '@/auth/auth-context';
+
+type RiskLevel = 'Low' | 'Medium' | 'High';
+
+type Indicator = {
+  value: number;
+  unit: string;
+  dominant_fuel?: string;
+  level: RiskLevel;
+};
+
+type TrendItem = {
+  period: string;
+  total_gwh: number;
+  overall_risk_level: RiskLevel;
+  fuel_dependency_pct: number;
+  energy_concentration_hhi: number;
+  imported_energy_share_pct: number;
+};
+
+type ForecastMonth = {
+  period: string;
+  total_gwh: number;
+  overall_risk_level: RiskLevel;
+  indicators: {
+    fuel_dependency: Indicator;
+    energy_concentration: Indicator;
+    imported_energy_share: Indicator;
+  };
+};
+
+type RiskResponse = {
+  period: string;
+  period_type: 'annual' | 'monthly';
+  months_covered: number;
+  total_gwh: number;
+  overall_risk_level: RiskLevel;
+  indicators: {
+    fuel_dependency: Indicator;
+    energy_concentration: Indicator;
+    imported_energy_share: Indicator;
+  };
+  trend: TrendItem[];
+  forecast_risk: {
+    model_name: string;
+    last_actual_period: string;
+    forecast_horizon: number;
+    overall_risk_level: RiskLevel;
+    risk_distribution: Record<RiskLevel, number>;
+    monthly_results: ForecastMonth[];
+  };
+};
+
+const COLORS = {
+  primary: '#2563EB',
+  background: '#F5F7FB',
+  card: '#FFFFFF',
+  text: '#172033',
+  muted: '#64748B',
+  border: '#E5EAF2',
+};
+
+const LEVEL_COLORS: Record<RiskLevel, string> = {
+  Low: '#16A34A',
+  Medium: '#D97706',
+  High: '#DC2626',
+};
+
+const MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+const formatNumber = (value: number, digits = 2) =>
+  Number(value || 0).toLocaleString('en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+
+const formatPeriod = (period: string) => {
+  const [year, month] = period.split('-');
+
+  if (!month) return year;
+
+  return `${MONTHS[Number(month) - 1] || month} ${year}`;
+};
+
+const levelLabel = (level: RiskLevel) => {
+  if (level === 'High') return 'High Risk';
+  if (level === 'Medium') return 'Medium Risk';
+  return 'Low Risk';
+};
+
+export default function RiskScreen() {
+  const { token } = useAuth();
+  const dark = useColorScheme() === 'dark';
+
+  const [periodType, setPeriodType] = useState<'annual' | 'monthly'>('annual');
+  const [period, setPeriod] = useState('2026');
+  const [data, setData] = useState<RiskResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+
+  const theme = useMemo(() => ({
+    background: dark ? '#101827' : COLORS.background,
+    card: dark ? '#1B2638' : COLORS.card,
+    text: dark ? '#F1F5F9' : COLORS.text,
+    muted: dark ? '#A0AEC0' : COLORS.muted,
+    border: dark ? '#334155' : COLORS.border,
+    primary: dark ? '#60A5FA' : COLORS.primary,
+    track: dark ? '#334155' : '#E8EDF5',
+  }), [dark]);
+
+  const loadRisk = useCallback(async (isRefresh = false) => {
+    if (!token) {
+      setError('กรุณาเข้าสู่ระบบก่อนใช้งาน');
+      setLoading(false);
+      return;
+    }
+
+    try {
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+
+      setError('');
+
+      const result = await apiRequest<RiskResponse>(
+        `/risk/analysis?period=${encodeURIComponent(period)}`,
+        { token }
+      );
+
+      setData(result);
+    } catch (err: any) {
+      setError(
+        err?.message || 'ไม่สามารถโหลดข้อมูลความเสี่ยงได้ กรุณาลองอีกครั้ง'
+      );
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [token, period]);
+
+  useEffect(() => {
+    loadRisk();
+  }, [loadRisk]);
+
+  const selectedYear = Number(period.slice(0, 4));
+  const selectedMonth = periodType === 'monthly'
+    ? Number(period.slice(5, 7))
+    : 7;
+
+  const changeYear = (year: number) => {
+    if (year < 1986 || year > 2026) return;
+
+    setPeriod(
+      periodType === 'annual'
+        ? String(year)
+        : `${year}-${String(selectedMonth).padStart(2, '0')}`
+    );
+  };
+
+  const changeMonth = (month: number) => {
+    setPeriod(`${selectedYear}-${String(month).padStart(2, '0')}`);
+  };
+
+  const riskColor = (level: RiskLevel) => LEVEL_COLORS[level];
+
+  const maxTrendValue = useMemo(() => {
+    if (!data?.trend.length) return 1;
+
+    return Math.max(
+      ...data.trend.map((item) => item.total_gwh),
+      1
+    );
+  }, [data]);
+
+  if (loading) {
+    return (
+      <SafeAreaView style={[styles.center, { backgroundColor: theme.background }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+        <Text style={[styles.loadingText, { color: theme.muted }]}>
+          กำลังโหลดข้อมูลความเสี่ยง...
+        </Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <SafeAreaView style={[styles.center, { backgroundColor: theme.background }]}>
+        <Text style={styles.errorIcon}>!</Text>
+        <Text style={[styles.errorTitle, { color: theme.text }]}>
+          โหลดข้อมูลไม่สำเร็จ
+        </Text>
+        <Text style={[styles.errorMessage, { color: theme.muted }]}>
+          {error}
+        </Text>
+        <Pressable
+          style={styles.retryButton}
+          onPress={() => loadRisk()}
+        >
+          <Text style={styles.retryText}>ลองอีกครั้ง</Text>
+        </Pressable>
+      </SafeAreaView>
+    );
+  }
+
+  if (!data) return null;
+
+  const indicators = [
+    {
+      key: 'fuel_dependency',
+      title: 'Fuel Dependency',
+      description: 'การพึ่งพาเชื้อเพลิงหลัก',
+      value: data.indicators.fuel_dependency.value,
+      unit: '%',
+      level: data.indicators.fuel_dependency.level,
+      detail: `Dominant fuel: ${data.indicators.fuel_dependency.dominant_fuel || '-'}`,
+    },
+    {
+      key: 'energy_concentration',
+      title: 'Energy Concentration',
+      description: 'การกระจุกตัวของแหล่งผลิตไฟฟ้า',
+      value: data.indicators.energy_concentration.value,
+      unit: 'HHI',
+      level: data.indicators.energy_concentration.level,
+      detail: 'Herfindahl-Hirschman Index',
+    },
+    {
+      key: 'imported_energy_share',
+      title: 'Imported Energy Share',
+      description: 'สัดส่วนไฟฟ้านำเข้า',
+      value: data.indicators.imported_energy_share.value,
+      unit: '%',
+      level: data.indicators.imported_energy_share.level,
+      detail: 'Imported electricity / Total generation',
+    },
+  ];
+
+  return (
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: theme.background }]}
+      edges={['top']}
+    >
+      <ScrollView
+        contentContainerStyle={styles.container}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Header */}
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: theme.text }]}>
+              Risk Analysis
+            </Text>
+            <Text style={[styles.subtitle, { color: theme.muted }]}>
+              Energy Security Risk Indicators
+            </Text>
+          </View>
+
+          <Pressable
+            style={[styles.refreshButton, { borderColor: theme.border }]}
+            onPress={() => loadRisk(true)}
+            disabled={refreshing}
+          >
+            {refreshing ? (
+              <ActivityIndicator size="small" color={theme.primary} />
+            ) : (
+              <Text style={[styles.refreshText, { color: theme.primary }]}>
+                ↻ Refresh
+              </Text>
+            )}
+          </Pressable>
+        </View>
+
+        {/* Period Selection */}
+        <View style={[styles.selectorCard, { backgroundColor: theme.card }]}>
+          <Text style={[styles.sectionLabel, { color: theme.muted }]}>
+            ANALYSIS PERIOD
+          </Text>
+
+          <View style={styles.segmentRow}>
+            {(['annual', 'monthly'] as const).map((type) => {
+              const selected = periodType === type;
+
+              return (
+                <Pressable
+                  key={type}
+                  style={[
+                    styles.segmentButton,
+                    {
+                      backgroundColor: selected ? theme.primary : theme.background,
+                    },
+                  ]}
+                  onPress={() => {
+                    setPeriodType(type);
+                    const year = period.slice(0, 4);
+                    setPeriod(
+                      type === 'annual'
+                        ? year
+                        : `${year}-07`
+                    );
+                  }}
+                >
+                  <Text
+                    style={[
+                      styles.segmentText,
+                      { color: selected ? '#FFFFFF' : theme.text },
+                    ]}
+                  >
+                    {type === 'annual' ? 'Annual' : 'Monthly'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View style={styles.yearRow}>
+            <Pressable
+              onPress={() => changeYear(selectedYear - 1)}
+              disabled={selectedYear <= 1986}
+              style={styles.yearArrow}
+            >
+              <Text style={[styles.yearArrowText, { color: theme.primary }]}>
+                ‹
+              </Text>
+            </Pressable>
+
+            <Text style={[styles.yearText, { color: theme.text }]}>
+              {selectedYear}
+            </Text>
+
+            <Pressable
+              onPress={() => changeYear(selectedYear + 1)}
+              disabled={selectedYear >= 2026}
+              style={styles.yearArrow}
+            >
+              <Text style={[styles.yearArrowText, { color: theme.primary }]}>
+                ›
+              </Text>
+            </Pressable>
+          </View>
+
+          {periodType === 'monthly' && (
+            <View style={styles.monthGrid}>
+              {MONTHS.map((month, index) => {
+                const selected = selectedMonth === index + 1;
+
+                return (
+                  <Pressable
+                    key={month}
+                    onPress={() => changeMonth(index + 1)}
+                    style={[
+                      styles.monthButton,
+                      {
+                        backgroundColor: selected
+                          ? theme.primary
+                          : theme.background,
+                        borderColor: selected
+                          ? theme.primary
+                          : theme.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.monthText,
+                        { color: selected ? '#FFFFFF' : theme.text },
+                      ]}
+                    >
+                      {month}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+
+          <Text style={[styles.periodCaption, { color: theme.muted }]}>
+            Showing: {periodType === 'annual' ? period : formatPeriod(period)}
+          </Text>
+        </View>
+
+        {/* Overall Risk */}
+        <View style={[styles.overallCard, { backgroundColor: theme.card }]}>
+          <View style={styles.overallHeader}>
+            <View>
+              <Text style={[styles.sectionLabel, { color: theme.muted }]}>
+                OVERALL RISK LEVEL
+              </Text>
+              <Text style={[styles.overallTitle, { color: theme.text }]}>
+                {data.overall_risk_level} Risk
+              </Text>
+            </View>
+
+            <View
+              style={[
+                styles.riskBadge,
+                { backgroundColor: `${riskColor(data.overall_risk_level)}18` },
+              ]}
+            >
+              <View
+                style={[
+                  styles.riskDot,
+                  { backgroundColor: riskColor(data.overall_risk_level) },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.riskBadgeText,
+                  { color: riskColor(data.overall_risk_level) },
+                ]}
+              >
+                {data.overall_risk_level}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={[styles.overallDescription, { color: theme.muted }]}>
+            Overall risk is determined by the highest risk level among the
+            three historical indicators.
+          </Text>
+
+          <View style={[styles.divider, { backgroundColor: theme.border }]} />
+
+          <View style={styles.overallStats}>
+            <View style={styles.statItem}>
+              <Text style={[styles.statLabel, { color: theme.muted }]}>
+                Total Generation
+              </Text>
+              <Text style={[styles.statValue, { color: theme.text }]}>
+                {formatNumber(data.total_gwh)}
+              </Text>
+              <Text style={[styles.statUnit, { color: theme.muted }]}>GWh</Text>
+            </View>
+
+            <View style={styles.statItem}>
+              <Text style={[styles.statLabel, { color: theme.muted }]}>
+                Months Covered
+              </Text>
+              <Text style={[styles.statValue, { color: theme.text }]}>
+                {data.months_covered}
+              </Text>
+              <Text style={[styles.statUnit, { color: theme.muted }]}>
+                {data.period_type === 'annual' ? 'months in year' : 'month'}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Indicators */}
+        <Text style={[styles.sectionTitle, { color: theme.text }]}>
+          Risk Indicators
+        </Text>
+
+        {indicators.map((item, index) => (
+          <View
+            key={item.key}
+            style={[styles.indicatorCard, { backgroundColor: theme.card }]}
+          >
+            <View style={styles.indicatorHeader}>
+              <View style={styles.indicatorNumber}>
+                <Text style={[styles.indicatorNumberText, { color: theme.primary }]}>
+                  0{index + 1}
+                </Text>
+              </View>
+
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.indicatorTitle, { color: theme.text }]}>
+                  {item.title}
+                </Text>
+                <Text style={[styles.indicatorDescription, { color: theme.muted }]}>
+                  {item.description}
+                </Text>
+              </View>
+
+              <View
+                style={[
+                  styles.levelPill,
+                  { backgroundColor: `${riskColor(item.level)}18` },
+                ]}
+              >
+                <Text style={[styles.levelText, { color: riskColor(item.level) }]}>
+                  {item.level}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.indicatorValueRow}>
+              <Text style={[styles.indicatorValue, { color: theme.text }]}>
+                {formatNumber(item.value, item.unit === 'HHI' ? 4 : 2)}
+              </Text>
+              <Text style={[styles.indicatorUnit, { color: theme.muted }]}>
+                {item.unit}
+              </Text>
+            </View>
+
+            <Text style={[styles.indicatorDetail, { color: theme.muted }]}>
+              {item.detail}
+            </Text>
+          </View>
+        ))}
+
+        {/* Historical Trend */}
+        <Text style={[styles.sectionTitle, { color: theme.text }]}>
+          Historical Risk Trend
+        </Text>
+
+        <View style={[styles.chartCard, { backgroundColor: theme.card }]}>
+          <Text style={[styles.chartSubtitle, { color: theme.muted }]}>
+            Monthly electricity generation and overall risk level
+          </Text>
+
+          {data.trend.map((item) => {
+            const percentage = Math.max(
+              (item.total_gwh / maxTrendValue) * 100,
+              1
+            );
+
+            return (
+              <View key={item.period} style={styles.trendRow}>
+                <Text style={[styles.trendMonth, { color: theme.muted }]}>
+                  {formatPeriod(item.period)}
+                </Text>
+
+                <View style={styles.trendTrack}>
+                  <View
+                    style={[
+                      styles.trendFill,
+                      {
+                        width: `${percentage}%`,
+                        backgroundColor: riskColor(item.overall_risk_level),
+                      },
+                    ]}
+                  />
+                </View>
+
+                <Text style={[styles.trendValue, { color: theme.text }]}>
+                  {formatNumber(item.total_gwh, 0)}
+                </Text>
+              </View>
+            );
+          })}
+
+          <View style={styles.legendRow}>
+            {(['Low', 'Medium', 'High'] as RiskLevel[]).map((level) => (
+              <View key={level} style={styles.legendItem}>
+                <View
+                  style={[
+                    styles.legendDot,
+                    { backgroundColor: riskColor(level) },
+                  ]}
+                />
+                <Text style={[styles.legendText, { color: theme.muted }]}>
+                  {level}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {/* Forecast Risk Outlook */}
+        <View style={styles.forecastHeading}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.sectionTitle, { color: theme.text, marginBottom: 3 }]}>
+              Forecast Risk Outlook
+            </Text>
+            <Text style={[styles.chartSubtitle, { color: theme.muted }]}>
+              Risk projection for the next 12 months
+            </Text>
+          </View>
+
+          <View style={styles.forecastBadge}>
+            <Text style={styles.forecastBadgeText}>
+              {data.forecast_risk.forecast_horizon} Months
+            </Text>
+          </View>
+        </View>
+
+        <View style={[styles.modelCard, { backgroundColor: theme.card }]}>
+          <Text style={[styles.sectionLabel, { color: theme.muted }]}>
+            FORECAST MODEL
+          </Text>
+          <Text style={[styles.modelName, { color: theme.text }]}>
+            {data.forecast_risk.model_name}
+          </Text>
+
+          <View style={styles.modelInfoRow}>
+            <View>
+              <Text style={[styles.infoLabel, { color: theme.muted }]}>
+                Last Actual Data
+              </Text>
+              <Text style={[styles.infoValue, { color: theme.text }]}>
+                {data.forecast_risk.last_actual_period}
+              </Text>
+            </View>
+
+            <View>
+              <Text style={[styles.infoLabel, { color: theme.muted }]}>
+                Forecast Risk
+              </Text>
+              <Text
+                style={[
+                  styles.infoValue,
+                  { color: riskColor(data.forecast_risk.overall_risk_level) },
+                ]}
+              >
+                {data.forecast_risk.overall_risk_level}
+              </Text>
+            </View>
+          </View>
+
+          <View style={[styles.divider, { backgroundColor: theme.border }]} />
+
+          <Text style={[styles.distributionTitle, { color: theme.text }]}>
+            Risk Distribution
+          </Text>
+
+          {(['High', 'Medium', 'Low'] as RiskLevel[]).map((level) => {
+            const count = data.forecast_risk.risk_distribution[level] || 0;
+            const total = Math.max(data.forecast_risk.forecast_horizon, 1);
+            const width = `${(count / total) * 100}%` as `${number}%`;
+
+            return (
+              <View key={level} style={styles.distributionRow}>
+                <Text style={[styles.distributionLabel, { color: theme.muted }]}>
+                  {level}
+                </Text>
+                <View style={[styles.distributionTrack, { backgroundColor: theme.track }]}>
+                  <View
+                    style={[
+                      styles.distributionFill,
+                      { width, backgroundColor: riskColor(level) },
+                    ]}
+                  />
+                </View>
+                <Text style={[styles.distributionCount, { color: theme.text }]}>
+                  {count}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+
+        {/* Monthly Forecast Details */}
+        <Text style={[styles.sectionTitle, { color: theme.text }]}>
+          Monthly Forecast Details
+        </Text>
+
+        {data.forecast_risk.monthly_results.map((item) => (
+          <View
+            key={item.period}
+            style={[styles.monthForecastCard, { backgroundColor: theme.card }]}
+          >
+            <View style={styles.monthForecastHeader}>
+              <View>
+                <Text style={[styles.monthForecastTitle, { color: theme.text }]}>
+                  {formatPeriod(item.period)}
+                </Text>
+                <Text style={[styles.monthForecastTotal, { color: theme.muted }]}>
+                  {formatNumber(item.total_gwh)} GWh
+                </Text>
+              </View>
+
+              <View
+                style={[
+                  styles.levelPill,
+                  { backgroundColor: `${riskColor(item.overall_risk_level)}18` },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.levelText,
+                    { color: riskColor(item.overall_risk_level) },
+                  ]}
+                >
+                  {item.overall_risk_level}
+                </Text>
+              </View>
+            </View>
+
+            <View style={[styles.divider, { backgroundColor: theme.border }]} />
+
+            {[
+              {
+                label: 'Fuel Dependency',
+                value: item.indicators.fuel_dependency.value,
+                unit: '%',
+                level: item.indicators.fuel_dependency.level,
+              },
+              {
+                label: 'Energy Concentration',
+                value: item.indicators.energy_concentration.value,
+                unit: 'HHI',
+                level: item.indicators.energy_concentration.level,
+              },
+              {
+                label: 'Imported Energy Share',
+                value: item.indicators.imported_energy_share.value,
+                unit: '%',
+                level: item.indicators.imported_energy_share.level,
+              },
+            ].map((indicator) => (
+              <View key={indicator.label} style={styles.forecastIndicatorRow}>
+                <Text style={[styles.forecastIndicatorLabel, { color: theme.muted }]}>
+                  {indicator.label}
+                </Text>
+                <Text style={[styles.forecastIndicatorValue, { color: theme.text }]}>
+                  {formatNumber(indicator.value, indicator.unit === 'HHI' ? 4 : 2)}
+                  {' '}{indicator.unit}
+                </Text>
+                <View
+                  style={[
+                    styles.miniDot,
+                    { backgroundColor: riskColor(indicator.level) },
+                  ]}
+                />
+              </View>
+            ))}
+          </View>
+        ))}
+
+        <Text style={[styles.footer, { color: theme.muted }]}>
+          Historical indicators are calculated from actual electricity generation data.
+          {'\n'}
+          Forecast-based indicators use {data.forecast_risk.model_name}.
+          {'\n'}
+          Risk thresholds are operational criteria defined for this project.
+        </Text>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+  },
+  container: {
+    padding: 20,
+    paddingBottom: 45,
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 14,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 22,
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: '800',
+  },
+  subtitle: {
+    fontSize: 13,
+    marginTop: 4,
+  },
+  refreshButton: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    minWidth: 85,
+    alignItems: 'center',
+  },
+  refreshText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  selectorCard: {
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 20,
+  },
+  sectionLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  segmentRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
+  segmentButton: {
+    flex: 1,
+    borderRadius: 9,
+    paddingVertical: 11,
+    alignItems: 'center',
+  },
+  segmentText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  yearRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+    gap: 30,
+  },
+  yearArrow: {
+    paddingHorizontal: 14,
+    paddingVertical: 3,
+  },
+  yearArrowText: {
+    fontSize: 30,
+    fontWeight: '600',
+  },
+  yearText: {
+    fontSize: 20,
+    fontWeight: '800',
+    minWidth: 65,
+    textAlign: 'center',
+  },
+  monthGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+    marginTop: 12,
+  },
+  monthButton: {
+    width: '23%',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 9,
+    alignItems: 'center',
+  },
+  monthText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  periodCaption: {
+    fontSize: 11,
+    textAlign: 'center',
+    marginTop: 12,
+  },
+  overallCard: {
+    borderRadius: 16,
+    padding: 18,
+    marginBottom: 24,
+  },
+  overallHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  overallTitle: {
+    fontSize: 27,
+    fontWeight: '800',
+    marginTop: 7,
+  },
+  riskBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 20,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+  },
+  riskDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 5,
+    marginRight: 6,
+  },
+  riskBadgeText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  overallDescription: {
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 12,
+  },
+  divider: {
+    height: 1,
+    marginVertical: 15,
+  },
+  overallStats: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  statItem: {
+    flex: 1,
+  },
+  statLabel: {
+    fontSize: 11,
+  },
+  statValue: {
+    fontSize: 19,
+    fontWeight: '800',
+    marginTop: 6,
+  },
+  statUnit: {
+    fontSize: 10,
+    marginTop: 2,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    marginBottom: 12,
+    marginTop: 2,
+  },
+  indicatorCard: {
+    borderRadius: 15,
+    padding: 16,
+    marginBottom: 11,
+  },
+  indicatorHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  indicatorNumber: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    backgroundColor: '#2563EB12',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  indicatorNumberText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  indicatorTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  indicatorDescription: {
+    fontSize: 10,
+    marginTop: 3,
+  },
+  levelPill: {
+    borderRadius: 20,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+  },
+  levelText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  indicatorValueRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    marginTop: 15,
+  },
+  indicatorValue: {
+    fontSize: 27,
+    fontWeight: '800',
+  },
+  indicatorUnit: {
+    fontSize: 12,
+    marginLeft: 6,
+  },
+  indicatorDetail: {
+    fontSize: 10,
+    marginTop: 4,
+  },
+  chartCard: {
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 25,
+  },
+  chartSubtitle: {
+    fontSize: 11,
+    lineHeight: 17,
+    marginBottom: 16,
+  },
+  trendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 13,
+  },
+  trendMonth: {
+    width: 58,
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  trendTrack: {
+    flex: 1,
+    height: 11,
+    borderRadius: 8,
+    backgroundColor: '#E8EDF5',
+    overflow: 'hidden',
+  },
+  trendFill: {
+    height: '100%',
+    borderRadius: 8,
+  },
+  trendValue: {
+    width: 67,
+    fontSize: 9,
+    textAlign: 'right',
+    fontWeight: '600',
+  },
+  legendRow: {
+    flexDirection: 'row',
+    gap: 18,
+    marginTop: 8,
+    justifyContent: 'center',
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  legendDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 5,
+  },
+  legendText: {
+    fontSize: 10,
+  },
+  forecastHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  forecastBadge: {
+    backgroundColor: '#2563EB18',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 9,
+  },
+  forecastBadgeText: {
+    color: '#2563EB',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  modelCard: {
+    borderRadius: 16,
+    padding: 17,
+    marginBottom: 23,
+  },
+  modelName: {
+    fontSize: 18,
+    fontWeight: '800',
+    marginTop: 7,
+  },
+  modelInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 17,
+  },
+  infoLabel: {
+    fontSize: 10,
+  },
+  infoValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 5,
+  },
+  distributionTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    marginBottom: 13,
+  },
+  distributionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    marginBottom: 11,
+  },
+  distributionLabel: {
+    width: 55,
+    fontSize: 11,
+  },
+  distributionTrack: {
+    flex: 1,
+    height: 9,
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  distributionFill: {
+    height: '100%',
+    borderRadius: 8,
+  },
+  distributionCount: {
+    width: 22,
+    textAlign: 'right',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  monthForecastCard: {
+    borderRadius: 14,
+    padding: 15,
+    marginBottom: 10,
+  },
+  monthForecastHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  monthForecastTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  monthForecastTotal: {
+    fontSize: 10,
+    marginTop: 4,
+  },
+  forecastIndicatorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 11,
+  },
+  forecastIndicatorLabel: {
+    flex: 1,
+    fontSize: 10,
+  },
+  forecastIndicatorValue: {
+    fontSize: 10,
+    fontWeight: '700',
+    marginRight: 8,
+  },
+  miniDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 5,
+  },
+  footer: {
+    fontSize: 10,
+    textAlign: 'center',
+    lineHeight: 17,
+    marginTop: 16,
+  },
+  errorIcon: {
+    fontSize: 38,
+    fontWeight: '800',
+    color: '#DC2626',
+  },
+  errorTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    marginTop: 12,
+  },
+  errorMessage: {
+    fontSize: 13,
+    textAlign: 'center',
+    marginTop: 8,
+  },
+  retryButton: {
+    backgroundColor: '#2563EB',
+    borderRadius: 10,
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    marginTop: 20,
+  },
+  retryText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+  },
+});

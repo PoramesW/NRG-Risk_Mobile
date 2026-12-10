@@ -1,3 +1,6 @@
+import logging
+
+logger = logging.getLogger(__name__)
 
 from datetime import datetime
 
@@ -100,13 +103,15 @@ def chat(
             title=conversation.title,
         )
 
-    except Exception:
+    except Exception as e:
         db.rollback()
 
-        raise HTTPException(
-            status_code=502,
-            detail="AI Assistant could not process the request",
-        )
+    logger.exception("AI Assistant error: %s", str(e))
+
+    raise HTTPException(
+        status_code=502,
+        detail="AI Assistant could not process the request",
+    )
 
 
 @router.get(
